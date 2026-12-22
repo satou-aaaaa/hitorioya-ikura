@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { checkTransfer } from "./transfer-check.mjs";
@@ -56,7 +57,7 @@ const HAND = [
   ["夫と死別した。生計を一にする子の総所得金額等は80万円。本人の合計所得金額は300万円。", 270000],
   ["結婚していないが、事実上の夫婦として暮らす人がいる。生計を一にする子の総所得金額等は10万円。本人の合計所得金額は300万円。", 0],
 ];
-const label = (t) => (t === 0 ? "0円（受けられない）" : t.toLocaleString("ja-JP") + "円");
+const label = (t) => (t === 0 ? "0円（なし）" : t.toLocaleString("ja-JP") + "円"); // 2026-12-24 以降・日付の無い練習の言い方（過去の日は「0円（受けられない）」のまま。下の検査が見る）
 const OKSRC = /^https:\/\/www\.nta\.go\.jp\/taxes\/shiraberu\/taxanswer\/shotoku\/117[01]\.htm$/;
 {
   const bad = {}, seen = {}, N = 3000;
@@ -94,6 +95,15 @@ const OKSRC = /^https:\/\/www\.nta\.go\.jp\/taxes\/shiraberu\/taxanswer\/shotoku
   check("説明は110字以内・ヒントは45字・60字以内・1問は80字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length && !longOpt.length, longWhy.concat(longLook, longOpt.slice(0, 3)).join(","));
   check("出典は国税庁のタックスアンサー No.1171・No.1170 だけ", Object.values(G.SRC).every(([n, u]) => OKSRC.test(u) && /^国税庁 タックスアンサー/.test(n)));
   check("2段目は5つとも使う", new Set(G.KINDS.map((k) => k.grp)).size === 5 && Object.keys(G.GROUPS).length === 5);
+}
+{
+  // おもしろさ（2026-12-22）：「0円（受けられない）」だけが長く、正解だけがいちばん長い問題が48%あった → 2026-12-24 以降の日は「0円（なし）」と短くした。過去の日は変えない
+  const h = createHash("sha1");
+  for (let i = 0; i < 36; i++) { const d = new Date(Date.parse("2026-11-18") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); h.update(JSON.stringify([t, P.q, P.opts, P.ans])); } }
+  check("過去の日（2026-11-18〜12-23）の問題は、選び肢の言い方を直しても変わらない", h.digest("hex").slice(0, 16) === "a6c6a56704a65e84");
+  let n = 0, only = 0;
+  for (let i = 0; i < 120; i++) { const d = new Date(Date.parse("2026-12-24") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); n++; const L = P.opts.map((o) => [...o].length), m = Math.max(...L); if ([...P.ans].length === m && L.filter((x) => x === m).length === 1) only++; } }
+  check("2026-12-24 以降：正解だけがいちばん長い問題が 40% 以下（長さで当たらない）", n > 500 && only / n <= 0.4, `${only}/${n}`);
 }
 {
   // 今日の5問・上級の組み方（3年分）

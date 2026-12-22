@@ -110,9 +110,13 @@
   function pickN(R, a, n) { return shuffle(R, a).slice(0, n); }
   // part:pickN:end
 
-  const label = (t) => (t === 0 ? "0円（受けられない）" : yen(t));
+  // 2026-12-24 以降の日（と日付の無い練習・とことん）は、0円の選び肢を「0円（なし）」と短くする（「0円（受けられない）」だけが長く、答えが0円のとき長さで当たっていた）。過去の日は変えない
+  const FRESH_FROM = "2026-12-24";
+  const isFresh = (tag) => { const m = /\|(\d{4}-\d\d-\d\d):/.exec(String(tag || "")); return !m || m[1] >= FRESH_FROM; };
+  const labelOf = (fresh) => (t) => (t === 0 ? (fresh ? "0円（なし）" : "0円（受けられない）") : yen(t));
   function maker(sent, spec, at) {
-    return (R) => {
+    return (R, _lv, tag) => {
+      const label = labelOf(isFresh(tag));
       const v = {};
       for (const f of ["S", "C", "D"]) v[f] = spec[f] ? pickAmt(R, spec[f][0], spec[f][1], spec[f][2]) : 0;
       const { S, C } = v, D2 = v.D;
@@ -146,7 +150,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const p = k.make(rng(seedOf(tag)), k.lv, tag);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.col], src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
